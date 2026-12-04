@@ -12,9 +12,11 @@ from music_assistant_models.errors import (
     PlayerCommandFailed,
     PlayerUnavailableError,
 )
+from music_assistant_models.media_items import Track
 from music_assistant_models.player import Player, PlayerMedia, PlayerOptionValueType
 from music_assistant_models.player_control import PlayerControl
 
+from .constants import TRACK_LOOKUP_SCHEMA_VERSION
 from .helpers import LinkedUser, acting_user, impersonation_arg
 
 if TYPE_CHECKING:
@@ -107,6 +109,20 @@ class Players:
         - position: position in seconds to seek to in the current playing item.
         """
         await self.client.send_command("players/cmd/seek", player_id=player_id, position=position)
+
+    async def skip(self, player_id: str, seconds: int) -> None:
+        """
+        Handle SKIP command for given player.
+
+        Moves the playback position within the item that plays, whatever plays on the player.
+        A forward skip stops short of the end of an item with a known duration.
+
+        :param player_id: player_id of the player to handle the command.
+        :param seconds: number of seconds to skip in the current item, negative to skip back.
+        """
+        await self.client.send_command(
+            "players/cmd/skip", player_id=player_id, seconds=seconds, require_schema=127
+        )
 
     async def next_track(self, player_id: str) -> None:
         """Handle NEXT TRACK command for given player."""
@@ -379,6 +395,29 @@ class Players:
                     return
         # if we reach here, we could not resolve the currently playing item
         raise PlayerCommandFailed("No current item to add to favorites")
+
+    async def get_currently_playing_track(
+        self, player_id: str, library_only: bool = False
+    ) -> Track | None:
+        """
+        Return the track that currently plays on the given player.
+
+        For a radio station, or a source that only reports artist and title, the track is
+        looked up by name. Returns None when nothing plays or it can not be told which
+        track plays.
+
+        :param player_id: The player to get the currently playing track for.
+        :param library_only: Look up the track in the library only, without asking any music
+            provider. Use this for a lookup on every song change (such as to show whether the
+            song is a favorite) and leave the provider search to an action of the user.
+        """
+        result = await self.client.send_command(
+            "players/currently_playing_track",
+            player_id=player_id,
+            library_only=library_only,
+            require_schema=TRACK_LOOKUP_SCHEMA_VERSION,
+        )
+        return Track.from_dict(result) if result else None
 
     async def resume(
         self,

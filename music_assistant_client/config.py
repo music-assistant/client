@@ -17,8 +17,10 @@ from music_assistant_models.config_entries import (
 from music_assistant_models.dsp import DSPConfig, DSPConfigPreset
 from music_assistant_models.setup_flow import SetupFlowStep
 
+from .constants import UNAVAILABLE_PROVIDERS_SCHEMA_VERSION
+
 if TYPE_CHECKING:
-    from music_assistant_models.enums import ProviderSharing, ProviderType
+    from music_assistant_models.enums import ProviderSharing, ProviderType, SharedPlayback
 
     from .client import MusicAssistantClient
 
@@ -37,8 +39,14 @@ class Config:
         provider_type: ProviderType | None = None,
         provider_domain: str | None = None,
         include_values: bool = False,
+        include_unavailable: bool = False,
     ) -> list[ProviderConfig]:
-        """Return all known provider configurations, optionally filtered by ProviderType."""
+        """
+        Return all known provider configurations, optionally filtered by ProviderType.
+
+        :param include_unavailable: Also return the configs of providers that are no longer
+            available, with status UNAVAILABLE and the reason in last_error.
+        """
         return [
             ProviderConfig.from_dict(item)
             for item in await self.client.send_command(
@@ -46,13 +54,31 @@ class Config:
                 provider_type=provider_type,
                 provider_domain=provider_domain,
                 include_values=include_values,
+                include_unavailable=include_unavailable,
+                require_schema=(
+                    UNAVAILABLE_PROVIDERS_SCHEMA_VERSION if include_unavailable else None
+                ),
             )
         ]
 
-    async def get_provider_config(self, instance_id: str) -> ProviderConfig:
-        """Return (full) configuration for a single provider."""
+    async def get_provider_config(
+        self, instance_id: str, include_unavailable: bool = False
+    ) -> ProviderConfig:
+        """
+        Return (full) configuration for a single provider.
+
+        :param include_unavailable: Return the config of a provider that is no longer
+            available, with status UNAVAILABLE and the reason in last_error, instead of failing.
+        """
         return ProviderConfig.from_dict(
-            await self.client.send_command("config/providers/get", instance_id=instance_id)
+            await self.client.send_command(
+                "config/providers/get",
+                instance_id=instance_id,
+                include_unavailable=include_unavailable,
+                require_schema=(
+                    UNAVAILABLE_PROVIDERS_SCHEMA_VERSION if include_unavailable else None
+                ),
+            )
         )
 
     async def get_provider_config_value(
@@ -130,6 +156,7 @@ class Config:
         sharing: ProviderSharing,
         owner: str | None = None,
         shared_users: list[str] | None = None,
+        shared_playback: SharedPlayback | None = None,
     ) -> ProviderConfig:
         """
         Set who owns a music source and who else may use it.
@@ -138,6 +165,8 @@ class Config:
         :param sharing: Who, besides its owner, may use the source.
         :param owner: User id of the member owning the source, None for a source of the whole home.
         :param shared_users: The user ids the source is shared with, SELECTED sharing only.
+        :param shared_playback: When a shared account of a streaming service plays for the users
+            it is shared with, None to keep the current setting.
         """
         return ProviderConfig.from_dict(
             await self.client.send_command(
@@ -146,17 +175,23 @@ class Config:
                 sharing=sharing,
                 owner=owner,
                 shared_users=shared_users,
-                require_schema=101,
+                shared_playback=shared_playback,
+                require_schema=126 if shared_playback is not None else 101,
             )
         )
 
-    async def get_share_candidates(self) -> list[UserSummary]:
-        """Return the users a music source or playlist can be shared with."""
+    async def get_share_candidates(self, include_guests: bool = False) -> list[UserSummary]:
+        """
+        Return the users a music source or playlist can be shared with.
+
+        :param include_guests: Include guest accounts as sharing recipients.
+        """
         return [
             UserSummary.from_dict(item)
             for item in await self.client.send_command(
                 "config/providers/share_candidates",
-                require_schema=101,
+                include_guests=include_guests,
+                require_schema=125 if include_guests else 101,
             )
         ]
 
