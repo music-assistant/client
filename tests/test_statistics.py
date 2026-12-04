@@ -7,7 +7,10 @@ from music_assistant_models.enums import MediaType
 from music_assistant_models.media_items import ItemMapping
 from music_assistant_models.statistics import ListeningTimeItem, TimeSeriesPoint, TopItemResult
 
-from music_assistant_client.constants import STATISTICS_SCHEMA_VERSION
+from music_assistant_client.constants import (
+    STATISTICS_SCHEMA_VERSION,
+    STATISTICS_USERS_SCHEMA_VERSION,
+)
 from music_assistant_client.statistics import Statistics
 
 ARTIST = {
@@ -48,6 +51,8 @@ async def test_top_items_sends_command_and_parses_results() -> None:
                 "period": "month",
                 "limit": 5,
                 "timezone": "UTC",
+                "users": None,
+                "all_users": False,
             },
         )
     ]
@@ -104,3 +109,29 @@ async def test_play_count_returns_the_number() -> None:
     statistics = Statistics(client)  # type: ignore[arg-type]
 
     assert await statistics.get_play_count("1", "library", MediaType.ALBUM) == 7
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"users": ["user_1", "jane"]}, {"all_users": True}],
+)
+async def test_combining_users_requires_the_users_schema(kwargs: dict[str, Any]) -> None:
+    """Combining the plays of several users requires the schema that supports it."""
+    client = FakeClient([])
+    statistics = Statistics(client)  # type: ignore[arg-type]
+
+    await statistics.get_genre_distribution(**kwargs)
+
+    sent = client.calls[0][1]
+    assert sent["require_schema"] == STATISTICS_USERS_SCHEMA_VERSION
+    assert sent["users"] == kwargs.get("users")
+    assert sent["all_users"] == kwargs.get("all_users", False)
+
+
+async def test_play_count_combines_users() -> None:
+    """The play count passes the users to combine and requires the users schema."""
+    client = FakeClient(12)
+    statistics = Statistics(client)  # type: ignore[arg-type]
+
+    assert await statistics.get_play_count("1", "library", MediaType.TRACK, all_users=True) == 12
+    assert client.calls[0][1]["require_schema"] == STATISTICS_USERS_SCHEMA_VERSION
