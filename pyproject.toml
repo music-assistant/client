@@ -7,7 +7,7 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
 ]
-dependencies = ["aiohttp>=3.8.6", "music_assistant_models==1.1.236", "orjson>=3.9"]
+dependencies = ["aiohttp>=3.8.6", "music_assistant_models==1.1.257", "orjson>=3.9"]
 description = "Music Assistant Client"
 license = {text = "Apache-2.0"}
 name = "music_assistant_client"
@@ -24,10 +24,10 @@ test = [
   "pre-commit==4.7.0",
   "pre-commit-hooks==6.0.0",
   "pytest==9.2.0",
-  "pytest-asyncio==1.4.1",
+  "pytest-asyncio==1.5.0",
   "pytest-cov==7.1.0",
   "tomli==2.5.0",
-  "ruff==0.17.3",
+  "ruff==0.17.6",
 ]
 
 [project.urls]
