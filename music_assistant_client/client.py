@@ -94,6 +94,7 @@ class MusicAssistantClient:
         self._stop_called: bool = False
         self._loop: asyncio.AbstractEventLoop | None = None
         self._listening: bool = False
+        self._manifests_refresh: Future[None] | None = None
         self._auth = Auth(self)
         self._config = Config(self)
         self._players = Players(self)
@@ -462,10 +463,7 @@ class MusicAssistantClient:
                 x["instance_id"]: ProviderInstance.from_dict(x)
                 for x in await self.send_command("providers")
             }
-            self._provider_manifests = {
-                x["domain"]: ProviderManifest.from_dict(x)
-                for x in await self.send_command("providers/manifests")
-            }
+            await self._fetch_provider_manifests()
             await self._player_queues.fetch_state()
             await self._players.fetch_state()
             await self._dashboard.fetch_state()
@@ -493,6 +491,8 @@ class MusicAssistantClient:
         # cancel all command-tasks awaiting a result
         for future in self._result_futures.values():
             future.cancel()
+        if self._manifests_refresh is not None:
+            self._manifests_refresh.cancel()
         self._partial_results.clear()
         await self.connection.disconnect()
 
@@ -551,6 +551,14 @@ class MusicAssistantClient:
 
         if event.event == EventType.PROVIDERS_UPDATED:
             self._providers = {x["instance_id"]: ProviderInstance.from_dict(x) for x in event.data}
+            # providers can be installed at runtime, bringing a domain without a cached manifest
+            if (self._manifests_refresh is None or self._manifests_refresh.done()) and any(
+                x.domain not in self._provider_manifests for x in self._providers.values()
+            ):
+                self._manifests_refresh = asyncio.run_coroutine_threadsafe(
+                    self._fetch_provider_manifests(), self._loop
+                )
+                self._manifests_refresh.add_done_callback(self._log_manifests_refresh_error)
 
         for cb_func, event_filter, id_filter in self._subscribers:
             if not (event_filter is None or event.event in event_filter):
@@ -569,6 +577,20 @@ class MusicAssistantClient:
             return
         if (err := future.exception()) is not None:
             self.logger.error("Error in event subscriber callback", exc_info=err)
+
+    async def _fetch_provider_manifests(self) -> None:
+        """Fetch all provider manifests from the server."""
+        self._provider_manifests = {
+            x["domain"]: ProviderManifest.from_dict(x)
+            for x in await self.send_command("providers/manifests")
+        }
+
+    def _log_manifests_refresh_error(self, future: Future[None]) -> None:
+        """Log an exception raised while refreshing the provider manifests."""
+        if future.cancelled():
+            return
+        if (err := future.exception()) is not None:
+            self.logger.error("Error refreshing provider manifests", exc_info=err)
 
     async def __aenter__(self) -> Self:
         """Initialize and connect the connection to the Music Assistant Server."""
