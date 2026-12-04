@@ -531,6 +531,7 @@ class PlayerQueues:
         sort_direction: SortDirection | None = None,
         shuffle: bool | None = None,
         start_from_beginning: bool = False,
+        start_position: float | None = None,
     ) -> None:
         """
         Play media item(s) on the given queue.
@@ -554,6 +555,8 @@ class PlayerQueues:
           start playing right away. Omit to follow the queue's own shuffle setting.
         - start_from_beginning: Start a podcast episode at position 0, ignoring any saved
           resume position.
+        - start_position: Position in seconds to start an audiobook or episode at, e.g. a
+          bookmark, instead of its resume position. The stored progress is left untouched.
         """
         if sort_by is not None and sort_field is None and sort_direction is not None:
             raise ValueError(
@@ -583,6 +586,7 @@ class PlayerQueues:
             sort_direction=sort_direction,
             shuffle=shuffle,
             start_from_beginning=start_from_beginning,
+            start_position=start_position,
             require_schema=max(
                 (
                     PLAY_MEDIA_SORT_SCHEMA_VERSION
@@ -591,6 +595,7 @@ class PlayerQueues:
                 ),
                 51 if shuffle is not None else 0,
                 40 if start_from_beginning else 0,
+                102 if start_position is not None else 0,
             )
             or None,
             **impersonation_arg(self.client.server_info, user or username),
@@ -681,6 +686,28 @@ class PlayerQueues:
                 queue_id=queue_id,
                 name=name,
                 require_schema=101,
+                **impersonation_arg(self.client.server_info, user),
+            )
+        )
+
+    async def add_to_playlist(
+        self, queue_id: str, db_playlist_id: str | int, *, user: str | LinkedUser | None = None
+    ) -> BackgroundTask:
+        """
+        Add the items of a queue to an existing library playlist.
+
+        :param queue_id: The queue_id of the queue to take the items from.
+        :param db_playlist_id: Library playlist id to add the items to.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
+        """
+        return BackgroundTask.from_dict(
+            await self.client.send_command(
+                "player_queues/add_to_playlist",
+                queue_id=queue_id,
+                db_playlist_id=db_playlist_id,
+                require_schema=106,
                 **impersonation_arg(self.client.server_info, user),
             )
         )

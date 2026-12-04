@@ -39,6 +39,15 @@ STATISTICS_SCHEMA_VERSION: Final[int] = 100
 # Minimum server schema for combining the statistics of several users.
 STATISTICS_USERS_SCHEMA_VERSION: Final[int] = 103
 
+# Minimum server schema for the uri guards that refuse an edit of a changed playlist.
+PLAYLIST_EDIT_GUARD_SCHEMA_VERSION: Final[int] = 104
+
+# Minimum server schema for the configs of providers that are no longer available.
+UNAVAILABLE_PROVIDERS_SCHEMA_VERSION: Final[int] = 112
+
+# Minimum server schema for the currently playing track and library-only track lookups.
+TRACK_LOOKUP_SCHEMA_VERSION: Final[int] = 116
+
 # Client contract checked against the server's min_supported_schema_version at connect time,
 # not a feature gate.
-API_SCHEMA_VERSION: Final[int] = 101
+API_SCHEMA_VERSION: Final[int] = 130

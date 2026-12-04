@@ -44,6 +44,7 @@ from music_assistant_models.media_items import (
     Track,
     media_from_dict,
 )
+from music_assistant_models.player import PlayerSource
 
 from .constants import (
     ALBUM_TRACKS_LISTING_SCHEMA_VERSION,
@@ -51,8 +52,10 @@ from .constants import (
     ARTIST_PROVIDER_FILTER_SCHEMA_VERSION,
     LIBRARY_USER_SCHEMA_VERSION,
     LISTING_FILTER_SCHEMA_VERSION,
+    PLAYLIST_EDIT_GUARD_SCHEMA_VERSION,
     PLAYLIST_PODCAST_LISTING_SCHEMA_VERSION,
     RANDOM_SEED_SCHEMA_VERSION,
+    TRACK_LOOKUP_SCHEMA_VERSION,
     TYPED_LISTING_SCHEMA_VERSION,
     VERSIONS_BROWSE_LISTING_SCHEMA_VERSION,
 )
@@ -894,6 +897,7 @@ class Music:
         self,
         db_playlist_id: str | int,
         positions_to_remove: tuple[int, ...],
+        uris: list[str] | None = None,
         *,
         user: str | LinkedUser | None = None,
     ) -> BackgroundTask | None:
@@ -902,6 +906,8 @@ class Music:
 
         Returns the background task on servers that report it.
 
+        :param uris: The uri of the item the caller sees at each position, to refuse the
+            removal when the playlist changed since it was listed.
         :param user: Run the command on behalf of this user: a user_id or username, or a
             LinkedUser reference by auth provider. Requires the users.impersonate scope when
             it is another user.
@@ -911,7 +917,11 @@ class Music:
             "music/playlists/remove_playlist_tracks",
             db_playlist_id=db_playlist_id,
             positions_to_remove=positions_to_remove,
-            require_schema=101 if user is not None else None,
+            uris=uris,
+            require_schema=_listing_require_schema(
+                (PLAYLIST_EDIT_GUARD_SCHEMA_VERSION, uris),
+                (101, user),
+            ),
             **impersonation_arg(self.client.server_info, user),
         ):
             return BackgroundTask.from_dict(result)
@@ -952,7 +962,11 @@ class Music:
         )
 
     async def move_playlist_track(
-        self, db_playlist_id: str | int, from_position: int, to_position: int
+        self,
+        db_playlist_id: str | int,
+        from_position: int,
+        to_position: int,
+        uri: str | None = None,
     ) -> None:
         """
         Move one item of a playlist to another position.
@@ -960,17 +974,24 @@ class Music:
         :param db_playlist_id: Library playlist id.
         :param from_position: The current position of the item, 1-based.
         :param to_position: The position the item ends up at after the move, 1-based.
+        :param uri: The uri of the item the caller sees at from_position, to refuse the move
+            when the playlist changed since it was listed.
         """
         await self.client.send_command(
             "music/playlists/move_playlist_track",
             db_playlist_id=db_playlist_id,
             from_position=from_position,
             to_position=to_position,
-            require_schema=101,
+            uri=uri,
+            require_schema=PLAYLIST_EDIT_GUARD_SCHEMA_VERSION if uri is not None else 101,
         )
 
     async def move_playlist_tracks(
-        self, db_playlist_id: str | int, positions: list[int], to_position: int | None = None
+        self,
+        db_playlist_id: str | int,
+        positions: list[int],
+        to_position: int | None = None,
+        uris: list[str] | None = None,
     ) -> None:
         """
         Move items of a playlist as one block to another position.
@@ -979,13 +1000,16 @@ class Music:
         :param positions: The current positions of the items, 1-based.
         :param to_position: The position the block's first item ends up at, 1-based.
             Omit it to move the items to the end of the playlist.
+        :param uris: The uri of the item the caller sees at each position, to refuse the move
+            when the playlist changed since it was listed.
         """
         await self.client.send_command(
             "music/playlists/move_playlist_tracks",
             db_playlist_id=db_playlist_id,
             positions=positions,
             to_position=to_position,
-            require_schema=101,
+            uris=uris,
+            require_schema=PLAYLIST_EDIT_GUARD_SCHEMA_VERSION if uris is not None else 101,
         )
 
     async def export_playlist(self, db_playlist_id: str | int) -> str:
@@ -2079,6 +2103,25 @@ class Music:
             for item in await self.client.send_command("music/sound_effects", require_schema=101)
         ]
 
+    async def get_live_sources(self, player_id: str | None = None) -> list[PlayerSource]:
+        """
+        Return the live sources the user can start, and the inputs a player can switch to.
+
+        Each entry carries its own name and the player it belongs to, None for a source that
+        belongs to no player. A live source is listed by its uri, which plays it on any player;
+        an input by its id in the source list of the player.
+
+        :param player_id: The player to start them on: only its own sources of a provider that
+            binds them to players are listed, and the inputs it can switch to come along. None
+            for the live sources of all players.
+        """
+        return [
+            PlayerSource.from_dict(item)
+            for item in await self.client.send_command(
+                "music/live_sources", player_id=player_id, require_schema=125
+            )
+        ]
+
     async def in_progress_items(
         self,
         limit: int = 10,
@@ -2128,6 +2171,7 @@ class Music:
         provider: str,
         item_id: str,
         providers: list[str] | None = None,
+        hide_played: bool = False,
         *,
         user: str | LinkedUser | None = None,
     ) -> list[MediaItemType | ItemMapping | BrowseFolder]:
@@ -2138,6 +2182,8 @@ class Music:
         :param item_id: The item_id of the row, as returned by the recommendations listing.
         :param providers: Only include items reachable through one of these provider
             instance ids, on rows that support a provider filter.
+        :param hide_played: Leave out the podcast episodes and audiobooks that are fully
+            played, on rows that support it (supports_hide_played).
         :param user: Run the command on behalf of this user: a user_id or username, or a
             LinkedUser reference by auth provider. Requires the users.impersonate scope when
             it is another user.
@@ -2151,7 +2197,8 @@ class Music:
                 provider=provider,
                 item_id=item_id,
                 providers=providers,
-                require_schema=101,
+                hide_played=hide_played,
+                require_schema=124 if hide_played else 101,
                 **impersonation_arg(self.client.server_info, user),
             )
         ]
@@ -2525,19 +2572,27 @@ class Music:
         artist_name: str | None = None,
         album_name: str | None = None,
         track_version: str | None = None,
+        library_only: bool = False,
     ) -> Track | None:
-        """Get a track by its name, optionally with artist and album."""
+        """
+        Get a track by its name, optionally with artist and album.
+
+        :param library_only: Look in the library only, without asking any music provider.
+        """
         assert self.client.server_info  # for type checking
-        if self.client.server_info.schema_version >= 27:
+        # with library_only an older server refuses, rather than the fallback ignoring it
+        if self.client.server_info.schema_version >= 27 or library_only:
             # from schema version 27+, the server can handle this natively
-            await self.client.send_command(
+            result = await self.client.send_command(
                 "music/track_by_name",
                 track_name=track_name,
                 artist_name=artist_name,
                 album_name=album_name,
                 track_version=track_version,
+                library_only=library_only,
+                require_schema=TRACK_LOOKUP_SCHEMA_VERSION if library_only else None,
             )
-            return None
+            return Track.from_dict(result) if result else None
 
         # Fallback implementation for older server versions.
         # TODO: remove this after a while, once all/most servers are updated

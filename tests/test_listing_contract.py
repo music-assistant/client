@@ -580,6 +580,7 @@ async def test_play_media_sends_typed_sort_and_schema_requirement(
         sort_direction=SortDirection.DESC,
         shuffle=None,
         start_from_beginning=False,
+        start_position=None,
         require_schema=95,
     )
 
