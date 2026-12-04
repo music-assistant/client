@@ -40,18 +40,18 @@ class Metadata:
         self,
         item: str | MediaItemType,
         force_refresh: bool | None = None,
-    ) -> MediaItemType:
-        """Get/update extra/enhanced metadata for/on given MediaItem."""
-        return cast(
-            "MediaItemType",
-            media_from_dict(
-                await self.client.send_command(
-                    "metadata/update_metadata",
-                    item=item,
-                    force_refresh=force_refresh,
-                )
-            ),
+    ) -> MediaItemType | None:
+        """
+        Get/update extra/enhanced metadata for/on given MediaItem.
+
+        Returns None when the item, given by its uri, is no longer in the library.
+        """
+        result = await self.client.send_command(
+            "metadata/update_metadata",
+            item=item,
+            force_refresh=force_refresh,
         )
+        return cast("MediaItemType", media_from_dict(result)) if result else None
 
     async def get_image_palette(self, image_id: str) -> MediaItemPalette | None:
         """
