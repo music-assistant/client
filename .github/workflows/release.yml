@@ -4,6 +4,8 @@ on:
   release:
     types: [released]
 
+permissions: {}
+
 env:
   PYTHON_VERSION: "3.14"
   BASE_IMAGE_VERSION_STABLE: "1.1.2"
@@ -11,8 +13,10 @@ env:
 
 jobs:
   build-artifact:
-    name: Builds python artifact uploads to Github Artifact store and PyPi
+    name: Build python artifact and upload it to the GitHub artifact store
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.vars.outputs.tag }}
     steps:
@@ -62,8 +66,22 @@ jobs:
         with:
           name: release-dists
           path: dist/
+
+  publish-pypi:
+    name: Publish release to PyPI
+    needs: build-artifact
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/music-assistant-client
+    permissions:
+      # trusted publishing: PyPI accepts the upload and its attestations from this job's OIDC token
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dists
+          path: dist/
       - name: Publish release to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with:
-          user: __token__
-          password: ${{ secrets.PYPI_TOKEN }}
