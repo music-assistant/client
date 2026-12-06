@@ -2009,7 +2009,7 @@ class Music:
         offset: int | None = None,
         random_seed: int | None = None,
         user: str | LinkedUser | None = None,
-    ) -> list[MediaItemType | ItemMapping]:
+    ) -> list[MediaItemType | ItemMapping | BrowseFolder]:
         """
         Browse music providers with optional search, sorting and paging.
 
@@ -2019,7 +2019,9 @@ class Music:
         """
         user = acting_user(self.client.server_info, user, since=BROWSE_USER_SCHEMA_VERSION)
         return [
-            media_from_dict(obj)
+            BrowseFolder.from_dict(obj)
+            if obj.get("media_type") == MediaType.FOLDER
+            else media_from_dict(obj)
             for obj in await self.client.send_command(
                 "music/browse",
                 path=path,
