@@ -67,6 +67,7 @@ Process these controller files in the client:
 - \`music_assistant_client/music.py\` - handles \"Music\" category
 - \`music_assistant_client/player_queues.py\` - handles \"Player Queues\" category
 - \`music_assistant_client/players.py\` - handles \"Players\" category
+- \`music_assistant_client/statistics.py\` - handles \"Statistics\" category
 
 **Skip these API categories entirely:**
 - Logging
@@ -119,6 +120,11 @@ Use these naming conventions:
 **Player Queues category**:
 - No need to prefix with \"player_queues_\" - just use the action name
 
+**Statistics category**:
+- \`statistics/play_history\` → \`get_play_history\`
+- \`statistics/top_items\` → \`get_top_items\`
+- Prefix the action name with \"get_\"
+
 #### C. Generate Method Code
 
 Each method should follow this structure:
@@ -153,6 +159,11 @@ async def count_method(self) -> int:
     )
     # NOTE: 'return' statement IS needed for non-None return types!
 \`\`\`
+
+**Statistics controller** (\`statistics.py\`):
+- Send every command through \`self._send(...)\` instead of \`self.client.send_command(...)\`, without \`require_schema\`. \`_send\` requires \`STATISTICS_SCHEMA_VERSION\`, or \`STATISTICS_USERS_SCHEMA_VERSION\` when \`users\` or \`all_users\` is passed.
+- If a new command or option needs a newer schema than these constants, add a \`STATISTICS_*_SCHEMA_VERSION\` constant in \`constants.py\` and make \`_send\` require it for that command or option.
+- Keep the module's \`Literal\` aliases (\`StatisticsPeriod\`, \`StatisticsGranularity\`, \`ListeningTimeGroup\`) where the server types a fixed set of values as plain \`str\`; a plain \`str\` in the API docs is no reason to update the method.
 
 **Docstring Guidelines:**
 - Prefer single-line docstrings: \`\"\"\"Description.\"\"\"\`
@@ -232,7 +243,7 @@ For each command:
 #### E. Check for Obsolete Methods
 
 After processing all API commands for a controller:
-1. Find methods in the file that have \`send_command()\` calls
+1. Find methods in the file that have \`send_command()\` calls (\`self._send(...)\` calls in \`statistics.py\`)
 2. Extract their command paths
 3. If a command path doesn't exist in the current API (and isn't in the skip list), remove the method
 4. Print: \`✓ Removed: method_name (was: command/path)\`
