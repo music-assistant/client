@@ -730,6 +730,16 @@ async def test_podcast_episode_transcript_is_unpacked(
             lambda music: music.recommendation_items("library", "row_1"),
         ),
         (
+            BrowseFolder(
+                item_id="new-releases",
+                provider="spotify",
+                path="spotify://new-releases",
+                name="New Releases",
+            ),
+            Track(item_id="track_1", provider="spotify", name="Track 1", provider_mappings=set()),
+            lambda music: music.browse("spotify://"),
+        ),
+        (
             MediaCollection[Audiobook](
                 item_id="collection_1",
                 provider="library",
@@ -740,7 +750,7 @@ async def test_podcast_episode_transcript_is_unpacked(
             lambda music: music.artist_audiobooks("artist_1", "library"),
         ),
     ],
-    ids=["recommendation_items", "artist_audiobooks"],
+    ids=["recommendation_items", "browse", "artist_audiobooks"],
 )
 async def test_listing_splits_folders_or_collections_from_items(
     send_command: AsyncMock, music: Music, folder_or_collection: Any, item: Any, call: Any
