@@ -1,0 +1,50 @@
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+change-template: "- $TITLE (by @$AUTHOR in #$NUMBER)"
+
+# Exclude bots from contributors list
+exclude-contributors:
+  - dependabot
+  - dependabot[bot]
+  - github-actions
+  - github-actions[bot]
+  - musicassistant-bot
+  - musicassistant-bot[bot]
+
+categories:
+  - title: "⚠ Breaking Changes"
+    semver-increment: major
+    when:
+      label: "breaking-change"
+
+  - title: "🚀 Features and enhancements"
+    semver-increment: minor
+    when:
+      labels:
+        - "enhancement"
+        - "new-feature"
+
+  - title: "🐛 Bugfixes"
+    when:
+      labels:
+        - "bug"
+        - "bugfix"
+
+  - title: "🧰 Maintenance and dependency bumps"
+    collapse-after: 3
+    when:
+      labels:
+        - "ci"
+        - "dependencies"
+        - "documentation"
+        - "maintenance"
+        - "refactor"
+
+template: |
+
+  $CHANGES
+
+
+  ## :bow: Contributors
+
+  $CONTRIBUTORS
