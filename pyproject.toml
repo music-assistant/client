@@ -31,6 +31,7 @@ test = [
 ]
 
 [project.urls]
+"Changelog" = "https://github.com/music-assistant/client/releases"
 "Homepage" = "https://www.music-assistant.io"
 "Issue Tracker" = "https://github.com/music-assistant/support/issues"
 "Repository" = "https://github.com/music-assistant/client"
