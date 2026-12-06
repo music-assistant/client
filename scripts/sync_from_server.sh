@@ -243,7 +243,7 @@ For each command:
 #### E. Check for Obsolete Methods
 
 After processing all API commands for a controller:
-1. Find methods in the file that have \`send_command()\` calls
+1. Find methods in the file that have \`send_command()\` calls (\`self._send(...)\` calls in \`statistics.py\`)
 2. Extract their command paths
 3. If a command path doesn't exist in the current API (and isn't in the skip list), remove the method
 4. Print: \`✓ Removed: method_name (was: command/path)\`
