@@ -50,6 +50,7 @@ from .constants import (
     ALBUM_TRACKS_LISTING_SCHEMA_VERSION,
     ARTIST_LISTING_SCHEMA_VERSION,
     ARTIST_PROVIDER_FILTER_SCHEMA_VERSION,
+    BROWSE_USER_SCHEMA_VERSION,
     LIBRARY_USER_SCHEMA_VERSION,
     LISTING_FILTER_SCHEMA_VERSION,
     PLAYLIST_EDIT_GUARD_SCHEMA_VERSION,
@@ -2007,8 +2008,16 @@ class Music:
         limit: int | None = None,
         offset: int | None = None,
         random_seed: int | None = None,
+        user: str | LinkedUser | None = None,
     ) -> list[MediaItemType | ItemMapping]:
-        """Browse music providers with optional search, sorting and paging."""
+        """
+        Browse music providers with optional search, sorting and paging.
+
+        :param user: Browse on behalf of this user, so the listing shows only the sources of
+            that user: a user_id or username, or a LinkedUser reference by auth provider.
+            Requires the users.impersonate scope when it is another user.
+        """
+        user = acting_user(self.client.server_info, user, since=BROWSE_USER_SCHEMA_VERSION)
         return [
             media_from_dict(obj)
             for obj in await self.client.send_command(
@@ -2031,7 +2040,9 @@ class Music:
                         offset,
                     ),
                     (RANDOM_SEED_SCHEMA_VERSION, random_seed),
+                    (BROWSE_USER_SCHEMA_VERSION, user),
                 ),
+                **impersonation_arg(self.client.server_info, user),
             )
         ]
 
