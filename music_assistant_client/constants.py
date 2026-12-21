@@ -51,6 +51,9 @@ TRACK_LOOKUP_SCHEMA_VERSION: Final[int] = 116
 # Minimum server schema for browsing on behalf of a user.
 BROWSE_USER_SCHEMA_VERSION: Final[int] = 132
 
+# Minimum server schema for the DSP configs of all players at once.
+DSP_CONFIGS_SCHEMA_VERSION: Final[int] = 135
+
 # Client contract checked against the server's min_supported_schema_version at connect time,
 # not a feature gate.
 API_SCHEMA_VERSION: Final[int] = 130

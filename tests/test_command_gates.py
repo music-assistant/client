@@ -32,6 +32,7 @@ RESULTS: dict[str, Any] = {
     "player_queues/add_to_playlist": TASK.to_dict(),
     "config/providers/get": PROVIDER_CONFIG.to_dict(),
     "config/providers/set_access": PROVIDER_CONFIG.to_dict(),
+    "config/players/dsp/all": {},
 }
 
 type Call = Callable[[SimpleNamespace], Awaitable[object]]
@@ -85,6 +86,13 @@ NEW_COMMANDS = [
         {"player_id": "player_1"},
         125,
         id="live_sources_of_player",
+    ),
+    pytest.param(
+        lambda c: c.config.get_player_dsp_configs(),
+        "config/players/dsp/all",
+        {},
+        135,
+        id="player_dsp_configs",
     ),
 ]
 

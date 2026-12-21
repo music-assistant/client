@@ -640,7 +640,7 @@ async def test_user_is_only_sent_when_given(send_command: AsyncMock, queues: Pla
 @pytest.fixture
 def config(send_command: AsyncMock) -> Config:
     """Provide config wrappers backed by the captured command transport."""
-    return Config(SimpleNamespace(send_command=send_command))  # type: ignore[arg-type]
+    return Config(SimpleNamespace(send_command=send_command, subscribe=lambda *_args: None))  # type: ignore[arg-type]
 
 
 ENTRY = ConfigEntry(key="entry_1", type=ConfigEntryType.STRING, label="Entry 1")
