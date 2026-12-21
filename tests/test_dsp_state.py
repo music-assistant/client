@@ -26,6 +26,7 @@ def _config(
     schema_version: int, send_command: AsyncMock
 ) -> tuple[Config, Callable[[MassEvent], Awaitable[None]]]:
     listeners: list[tuple[Callable[[MassEvent], Any], tuple[EventType, ...]]] = []
+    forwarded_events: list[MassEvent] = []
 
     async def dispatch(event: MassEvent) -> None:
         for cb_func, event_filter in listeners:
@@ -34,6 +35,8 @@ def _config(
 
     client = SimpleNamespace(
         send_command=send_command,
+        forwarded_events=forwarded_events,
+        _handle_event=forwarded_events.append,
         subscribe=lambda cb, events: listeners.append((cb, events)),
         server_info=SimpleNamespace(schema_version=schema_version),
         players=SimpleNamespace(
@@ -49,7 +52,10 @@ def _results(command: str, player_id: str | None = None, **_: Any) -> Any:
         return SAVED_CONFIGS.get(player_id, DEFAULT).to_dict()
     return {
         "config/dsp_presets/get": [NIGHT.to_dict()],
-        "config/players/dsp/all": {"player_1": NIGHT_ON_PLAYER.to_dict()},
+        "config/players/dsp/all": {
+            "player_1": NIGHT_ON_PLAYER.to_dict(),
+            "player_2": DEFAULT.to_dict(),
+        },
     }[command]
 
 
@@ -81,8 +87,16 @@ async def test_dsp_state_follows_the_server(schema_version: int) -> None:
 
     assert config.dsp_presets == [NIGHT, PARTY]
     assert config.player_dsp_config("player_2") == PARTY_ON_PLAYER
-    assert config.player_dsp_config("player_1") == DEFAULT
+    assert config.player_dsp_config("player_1") is None
     assert config.player_dsp_config("player_3") == PARTY_ON_PLAYER
+    # subscribers learn the config of the added player
+    assert config.client.forwarded_events == [  # type: ignore[attr-defined]
+        MassEvent(
+            event=EventType.PLAYER_DSP_CONFIG_UPDATED,
+            object_id="player_3",
+            data=PARTY_ON_PLAYER.to_dict(),
+        )
+    ]
 
 
 @pytest.mark.parametrize(

@@ -17,6 +17,7 @@ from music_assistant_models.config_entries import (
 from music_assistant_models.dsp import DSPConfig, DSPConfigPreset
 from music_assistant_models.enums import EventType
 from music_assistant_models.errors import InsufficientPermissions
+from music_assistant_models.event import MassEvent
 from music_assistant_models.setup_flow import SetupFlowStep
 
 from .constants import (
@@ -27,7 +28,6 @@ from .constants import (
 
 if TYPE_CHECKING:
     from music_assistant_models.enums import ProviderSharing, ProviderType, SharedPlayback
-    from music_assistant_models.event import MassEvent
 
     from .client import MusicAssistantClient
 
@@ -63,10 +63,7 @@ class Config:
 
         :param player_id: The id of the player.
         """
-        if not self._dsp_state_loaded:
-            return None
-        # like the server, a player without a saved configuration has the disabled default
-        return self._player_dsp_configs.get(player_id, DSPConfig(enabled=False))
+        return self._player_dsp_configs.get(player_id)
 
     # Provider Config related commands/functions
 
@@ -687,7 +684,17 @@ class Config:
         assert event.object_id
         config = await self.get_player_dsp_config(event.object_id)
         # a DSP config event during the request is newer
-        self._player_dsp_configs.setdefault(event.object_id, config)
+        if event.object_id in self._player_dsp_configs:
+            return
+        self._player_dsp_configs[event.object_id] = config
+        # subscribers read the config of the added player before it is loaded
+        self.client._handle_event(  # noqa: SLF001
+            MassEvent(
+                event=EventType.PLAYER_DSP_CONFIG_UPDATED,
+                object_id=event.object_id,
+                data=config.to_dict(),
+            )
+        )
 
 
 def _parse_config_action_result(result: Any) -> list[ConfigEntry] | ConfigActionResult:
