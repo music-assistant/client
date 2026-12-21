@@ -2,6 +2,9 @@
 
 from typing import Final
 
+# Minimum server schema for DSP presets.
+DSP_PRESETS_SCHEMA_VERSION: Final[int] = 27
+
 # Minimum server schema for the scalar provider filter on artist tracks and albums.
 ARTIST_PROVIDER_FILTER_SCHEMA_VERSION: Final[int] = 32
 

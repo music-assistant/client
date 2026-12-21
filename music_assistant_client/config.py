@@ -19,7 +19,11 @@ from music_assistant_models.enums import EventType
 from music_assistant_models.errors import InsufficientPermissions
 from music_assistant_models.setup_flow import SetupFlowStep
 
-from .constants import DSP_CONFIGS_SCHEMA_VERSION, UNAVAILABLE_PROVIDERS_SCHEMA_VERSION
+from .constants import (
+    DSP_CONFIGS_SCHEMA_VERSION,
+    DSP_PRESETS_SCHEMA_VERSION,
+    UNAVAILABLE_PROVIDERS_SCHEMA_VERSION,
+)
 
 if TYPE_CHECKING:
     from music_assistant_models.enums import ProviderSharing, ProviderType, SharedPlayback
@@ -42,6 +46,7 @@ class Config:
                 EventType.PLAYER_REMOVED,
             ),
         )
+        client.subscribe(self._handle_player_added, (EventType.PLAYER_ADDED,))
         # the DSP state is retrieved after connect, where the server supports it
         self._dsp_state_loaded = False
         self._dsp_presets: list[DSPConfigPreset] = []
@@ -642,12 +647,18 @@ class Config:
     async def fetch_state(self) -> None:
         """Fetch initial state once the server is connected."""
         server_info = self.client.server_info
-        # an older server can't send the DSP configs of all players at once
-        if server_info is None or server_info.schema_version < DSP_CONFIGS_SCHEMA_VERSION:
+        if server_info is None or server_info.schema_version < DSP_PRESETS_SCHEMA_VERSION:
             return
         try:
             presets = await self.get_dsp_preset()
-            configs = await self.get_player_dsp_configs()
+            if server_info.schema_version >= DSP_CONFIGS_SCHEMA_VERSION:
+                configs = await self.get_player_dsp_configs()
+            else:
+                # an older server sends the DSP config of one player at a time
+                configs = {
+                    player.player_id: await self.get_player_dsp_config(player.player_id)
+                    for player in self.client.players
+                }
         except InsufficientPermissions:
             # reading DSP settings needs the config.players.read scope
             return
@@ -668,6 +679,15 @@ class Config:
             self._player_dsp_configs[event.object_id] = DSPConfig.from_dict(event.data)
             return
         self._player_dsp_configs.pop(event.object_id, None)
+
+    async def _handle_player_added(self, event: MassEvent) -> None:
+        # a player added again keeps the DSP config saved for it
+        if not self._dsp_state_loaded:
+            return
+        assert event.object_id
+        config = await self.get_player_dsp_config(event.object_id)
+        # a DSP config event during the request is newer
+        self._player_dsp_configs.setdefault(event.object_id, config)
 
 
 def _parse_config_action_result(result: Any) -> list[ConfigEntry] | ConfigActionResult:
