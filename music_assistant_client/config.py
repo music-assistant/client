@@ -657,7 +657,7 @@ class Config:
                 # an older server sends the DSP config of one player at a time
                 configs = {
                     player.player_id: await self.get_player_dsp_config(player.player_id)
-                    for player in self.client.players
+                    for player in self.client.players.players
                 }
         except InsufficientPermissions:
             # reading DSP settings needs the config.players.read scope

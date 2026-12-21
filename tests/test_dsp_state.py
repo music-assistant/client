@@ -36,7 +36,9 @@ def _config(
         send_command=send_command,
         subscribe=lambda cb, events: listeners.append((cb, events)),
         server_info=SimpleNamespace(schema_version=schema_version),
-        players=[SimpleNamespace(player_id="player_1"), SimpleNamespace(player_id="player_2")],
+        players=SimpleNamespace(
+            players=[SimpleNamespace(player_id="player_1"), SimpleNamespace(player_id="player_2")]
+        ),
     )
     return Config(client), dispatch  # type: ignore[arg-type]
 
