@@ -1,5 +1,6 @@
 """Tests for the DSP presets and player DSP configs cache."""
 
+import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
@@ -126,3 +127,21 @@ async def test_dsp_state_not_sent(schema_version: int, send_command: AsyncMock) 
     assert config.dsp_presets is None
     assert config.player_dsp_config("player_1") is None
     assert config.player_dsp_config("player_3") is None
+
+
+async def test_player_dsp_configs_requested_together() -> None:
+    """On an older server, a slow DSP config request does not wait for another one."""
+    both_requested = asyncio.Barrier(2)
+
+    async def results(command: str, **kwargs: Any) -> Any:
+        if command == "config/players/dsp/get":
+            # one request at a time never lets the first one through
+            await both_requested.wait()
+        return _results(command, **kwargs)
+
+    config, _ = _config(134, AsyncMock(side_effect=results))
+    async with asyncio.timeout(1):
+        await config.fetch_state()
+
+    assert config.player_dsp_config("player_1") == NIGHT_ON_PLAYER
+    assert config.player_dsp_config("player_2") == DEFAULT

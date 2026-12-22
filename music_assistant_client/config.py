@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any, cast
 
 from music_assistant_models.auth import UserSummary
@@ -651,11 +652,13 @@ class Config:
             if server_info.schema_version >= DSP_CONFIGS_SCHEMA_VERSION:
                 configs = await self.get_player_dsp_configs()
             else:
-                # an older server sends the DSP config of one player at a time
-                configs = {
-                    player.player_id: await self.get_player_dsp_config(player.player_id)
-                    for player in self.client.players.players
-                }
+                # an older server sends the DSP config of one player at a time;
+                # requested together, they do not hold up the client's start
+                player_ids = [player.player_id for player in self.client.players.players]
+                player_configs = await asyncio.gather(
+                    *(self.get_player_dsp_config(player_id) for player_id in player_ids)
+                )
+                configs = dict(zip(player_ids, player_configs, strict=True))
         except InsufficientPermissions:
             # reading DSP settings needs the config.players.read scope
             return
