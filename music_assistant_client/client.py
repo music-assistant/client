@@ -467,6 +467,7 @@ class MusicAssistantClient:
             await self._player_queues.fetch_state()
             await self._players.fetch_state()
             await self._dashboard.fetch_state()
+            await self._config.fetch_state()
 
             if init_ready is not None:
                 init_ready.set()
