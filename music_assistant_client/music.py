@@ -2332,38 +2332,73 @@ class Music:
     async def add_item_to_favorites(
         self,
         item: str | MediaItemType,
+        *,
+        user: str | LinkedUser | None = None,
     ) -> None:
-        """Add an item to the favorites."""
-        await self.client.send_command("music/favorites/add_item", item=item)
+        """
+        Add an item to the favorites.
+
+        :param item: The item (uri or media item) to add.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
+        """
+        user = acting_user(self.client.server_info, user, since=136)
+        await self.client.send_command(
+            "music/favorites/add_item",
+            item=item,
+            require_schema=136 if user is not None else None,
+            **impersonation_arg(self.client.server_info, user),
+        )
 
     async def remove_item_from_favorites(
         self,
         media_type: MediaType,
         library_item_id: str | int,
+        *,
+        user: str | LinkedUser | None = None,
     ) -> None:
-        """Remove (library) item from the favorites."""
+        """
+        Remove (library) item from the favorites.
+
+        :param media_type: The media type of the item.
+        :param library_item_id: The library id of the item.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
+        """
+        user = acting_user(self.client.server_info, user, since=136)
         await self.client.send_command(
             "music/favorites/remove_item",
             media_type=media_type,
             library_item_id=library_item_id,
+            require_schema=136 if user is not None else None,
+            **impersonation_arg(self.client.server_info, user),
         )
 
     async def set_item_favorite(
         self,
         item: str | MediaItemType | ItemMapping,
         favorite: bool | None,
+        *,
+        user: str | LinkedUser | None = None,
     ) -> None:
         """
         Set the calling user's like, dislike or unset on a media item.
 
         :param item: The item (uri or media item) to set the state on.
         :param favorite: True to like, False to dislike, None to clear the state.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
         """
+        user = acting_user(self.client.server_info, user, since=136)
         await self.client.send_command(
             "music/favorites/set_item",
             item=item,
             favorite=favorite,
-            require_schema=101,
+            require_schema=136 if user is not None else 101,
+            **impersonation_arg(self.client.server_info, user),
         )
 
     async def remove_item_from_library(
@@ -2395,9 +2430,24 @@ class Music:
     async def refresh_item(
         self,
         media_item: MediaItemType,
+        *,
+        user: str | LinkedUser | None = None,
     ) -> MediaItemType | ItemMapping | None:
-        """Try to refresh a mediaitem by requesting it's full object or search for substitutes."""
-        if result := await self.client.send_command("music/refresh_item", media_item=media_item):
+        """
+        Try to refresh a mediaitem by requesting it's full object or search for substitutes.
+
+        :param media_item: The media item to refresh.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
+        """
+        user = acting_user(self.client.server_info, user, since=136)
+        if result := await self.client.send_command(
+            "music/refresh_item",
+            media_item=media_item,
+            require_schema=136 if user is not None else None,
+            **impersonation_arg(self.client.server_info, user),
+        ):
             return media_from_dict(result)
         return None
 
