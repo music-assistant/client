@@ -101,6 +101,44 @@ async def test_dsp_state_follows_the_server(schema_version: int) -> None:
 
 
 @pytest.mark.parametrize(
+    ("schema_version", "update_during", "expected_player_1_config"),
+    [
+        # the response is sent after the update, so it wins
+        pytest.param(135, "config/players/dsp/all", NIGHT_ON_PLAYER, id="all_at_once"),
+        # the update for player_1 sent while player_2 loads is newer than player_1's response
+        pytest.param(134, "config/players/dsp/get", PARTY_ON_PLAYER, id="one_player_at_a_time"),
+    ],
+)
+async def test_dsp_updates_while_the_player_configs_load(
+    schema_version: int, update_during: str, expected_player_1_config: DSPConfig
+) -> None:
+    """An update that arrives after a response is kept while the rest still loads."""
+
+    async def results(command: str, **kwargs: Any) -> Any:
+        if command == update_during:
+            await dispatch(
+                MassEvent(
+                    event=EventType.DSP_PRESETS_UPDATED,
+                    data=[NIGHT.to_dict(), PARTY.to_dict()],
+                )
+            )
+            await dispatch(
+                MassEvent(
+                    event=EventType.PLAYER_DSP_CONFIG_UPDATED,
+                    object_id="player_1",
+                    data=PARTY_ON_PLAYER.to_dict(),
+                )
+            )
+        return _results(command, **kwargs)
+
+    config, dispatch = _config(schema_version, AsyncMock(side_effect=results))
+    await config.fetch_state()
+
+    assert config.dsp_presets == [NIGHT, PARTY]
+    assert config.player_dsp_config("player_1") == expected_player_1_config
+
+
+@pytest.mark.parametrize(
     ("schema_version", "send_command"),
     [
         pytest.param(26, AsyncMock(side_effect=_results), id="server_without_dsp_presets"),
