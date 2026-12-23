@@ -1,4 +1,4 @@
-"""Tests for the sleep timer and bookmark commands."""
+"""Tests for the commands that run on behalf of a given user."""
 
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
@@ -7,12 +7,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 from music_assistant_models.enums import MediaType, SleepTimerMode
+from music_assistant_models.media_items import Track
 
 from music_assistant_client.helpers import LinkedUser
 from music_assistant_client.music import Music
 from music_assistant_client.players import Players
 
 SOFT_USER = LinkedUser(provider="homeassistant", user_id="ha_user_1", required=False)
+TRACK = Track(item_id="track_1", provider="library", name="Track 1", provider_mappings=set())
 
 type Call = Callable[[SimpleNamespace], Awaitable[object]]
 
@@ -22,6 +24,7 @@ CALLS = [
         "players/sleep_timer/set",
         {"player_id": "player_1", "seconds": 60},
         None,
+        117,
         id="set_sleep_timer",
     ),
     pytest.param(
@@ -31,6 +34,7 @@ CALLS = [
         "players/sleep_timer/set",
         {"player_id": "player_1", "seconds": None, "mode": SleepTimerMode.END_OF_ITEM},
         105,
+        117,
         id="set_sleep_timer_end_of_item",
     ),
     pytest.param(
@@ -38,6 +42,7 @@ CALLS = [
         "players/sleep_timer/get",
         {"player_id": "player_1"},
         None,
+        117,
         id="get_sleep_timer",
     ),
     pytest.param(
@@ -45,6 +50,7 @@ CALLS = [
         "players/sleep_timer/clear",
         {"player_id": "player_1"},
         None,
+        117,
         id="clear_sleep_timer",
     ),
     pytest.param(
@@ -56,6 +62,7 @@ CALLS = [
             "provider_instance_id_or_domain": "library",
         },
         102,
+        117,
         id="get_bookmarks",
     ),
     pytest.param(
@@ -71,6 +78,7 @@ CALLS = [
             "name": "Chapter 2",
         },
         102,
+        117,
         id="set_bookmark",
     ),
     pytest.param(
@@ -85,7 +93,42 @@ CALLS = [
             "start": 90.0,
         },
         102,
+        117,
         id="remove_bookmark",
+    ),
+    pytest.param(
+        lambda c: c.music.set_item_favorite(
+            "library://track/track_1", favorite=True, user=SOFT_USER
+        ),
+        "music/favorites/set_item",
+        {"item": "library://track/track_1", "favorite": True},
+        101,
+        136,
+        id="set_item_favorite",
+    ),
+    pytest.param(
+        lambda c: c.music.add_item_to_favorites("library://track/track_1", user=SOFT_USER),
+        "music/favorites/add_item",
+        {"item": "library://track/track_1"},
+        None,
+        136,
+        id="add_item_to_favorites",
+    ),
+    pytest.param(
+        lambda c: c.music.remove_item_from_favorites(MediaType.TRACK, "track_1", user=SOFT_USER),
+        "music/favorites/remove_item",
+        {"media_type": MediaType.TRACK, "library_item_id": "track_1"},
+        None,
+        136,
+        id="remove_item_from_favorites",
+    ),
+    pytest.param(
+        lambda c: c.music.refresh_item(TRACK, user=SOFT_USER),
+        "music/refresh_item",
+        {"media_item": TRACK},
+        None,
+        136,
+        id="refresh_item",
     ),
 ]
 
@@ -103,24 +146,24 @@ def _client(schema_version: int) -> SimpleNamespace:
     return client
 
 
-@pytest.mark.parametrize(("call", "command", "payload", "gate"), CALLS)
-async def test_a_soft_user_is_dropped_before_schema_117(
-    call: Call, command: str, payload: dict[str, Any], gate: int | None
+@pytest.mark.parametrize(("call", "command", "payload", "gate", "since"), CALLS)
+async def test_a_soft_user_is_dropped_on_an_older_server(
+    call: Call, command: str, payload: dict[str, Any], gate: int | None, since: int
 ) -> None:
-    """A server older than 117 runs the command as the connected account."""
-    client = _client(105)
+    """A server older than the command's user support runs it as the connected account."""
+    client = _client(since - 1)
     await call(client)
     client.send_command.assert_awaited_once_with(command, **payload, require_schema=gate)
 
 
-@pytest.mark.parametrize(("call", "command", "payload", "gate"), CALLS)
-async def test_the_user_is_sent_from_schema_117(
-    call: Call, command: str, payload: dict[str, Any], gate: int | None
+@pytest.mark.parametrize(("call", "command", "payload", "gate", "since"), CALLS)
+async def test_the_user_is_sent_from_the_commands_schema(
+    call: Call, command: str, payload: dict[str, Any], gate: int | None, since: int
 ) -> None:
-    """From schema 117 the command runs as the given user."""
+    """From the schema that accepts a user, the command runs as the given user."""
     del gate
-    client = _client(117)
+    client = _client(since)
     await call(client)
     client.send_command.assert_awaited_once_with(
-        command, **payload, require_schema=117, user=SOFT_USER
+        command, **payload, require_schema=since, user=SOFT_USER
     )
