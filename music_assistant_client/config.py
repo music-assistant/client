@@ -49,14 +49,13 @@ class Config:
         )
         client.subscribe(self._handle_player_added, (EventType.PLAYER_ADDED,))
         # the DSP state is retrieved after connect, where the server supports it
-        self._dsp_state_loaded = False
-        self._dsp_presets: list[DSPConfigPreset] = []
+        self._dsp_presets: list[DSPConfigPreset] | None = None
         self._player_dsp_configs: dict[str, DSPConfig] = {}
 
     @property
     def dsp_presets(self) -> list[DSPConfigPreset] | None:
         """Return the user-defined DSP presets, None when the server did not send them."""
-        return self._dsp_presets if self._dsp_state_loaded else None
+        return self._dsp_presets
 
     def player_dsp_config(self, player_id: str) -> DSPConfig | None:
         """
@@ -647,28 +646,30 @@ class Config:
         server_info = self.client.server_info
         if server_info is None or server_info.schema_version < DSP_PRESETS_SCHEMA_VERSION:
             return
+
+        # an event that arrives after a response is newer than it, so each response is
+        # stored as soon as it arrives and the events from then on apply on top of it
+        async def load_player_dsp_config(player_id: str) -> None:
+            self._player_dsp_configs[player_id] = await self.get_player_dsp_config(player_id)
+
         try:
-            presets = await self.get_dsp_preset()
+            self._dsp_presets = await self.get_dsp_preset()
             if server_info.schema_version >= DSP_CONFIGS_SCHEMA_VERSION:
-                configs = await self.get_player_dsp_configs()
+                self._player_dsp_configs = await self.get_player_dsp_configs()
             else:
                 # an older server sends the DSP config of one player at a time;
                 # requested together, they do not hold up the client's start
                 player_ids = [player.player_id for player in self.client.players.players]
-                player_configs = await asyncio.gather(
-                    *(self.get_player_dsp_config(player_id) for player_id in player_ids)
+                await asyncio.gather(
+                    *(load_player_dsp_config(player_id) for player_id in player_ids)
                 )
-                configs = dict(zip(player_ids, player_configs, strict=True))
         except InsufficientPermissions:
             # reading DSP settings needs the config.players.read scope
             return
-        self._dsp_presets = presets
-        self._player_dsp_configs = configs
-        self._dsp_state_loaded = True
 
     def _handle_dsp_event(self, event: MassEvent) -> None:
         """Handle incoming DSP preset, DSP config and player removed events."""
-        if not self._dsp_state_loaded:
+        if self._dsp_presets is None:
             return
         if event.event == EventType.DSP_PRESETS_UPDATED:
             self._dsp_presets = [DSPConfigPreset.from_dict(obj) for obj in event.data]
@@ -682,7 +683,7 @@ class Config:
 
     async def _handle_player_added(self, event: MassEvent) -> None:
         # a player added again keeps the DSP config saved for it
-        if not self._dsp_state_loaded:
+        if self._dsp_presets is None:
             return
         assert event.object_id
         config = await self.get_player_dsp_config(event.object_id)
