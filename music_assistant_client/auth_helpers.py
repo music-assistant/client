@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
-from typing import TYPE_CHECKING
+import secrets
+import uuid
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 from music_assistant_models.api import ServerInfoMessage
 from music_assistant_models.auth import User
-from music_assistant_models.errors import LoginFailed
+from music_assistant_models.errors import ERROR_MAP, LoginFailed, MusicAssistantError
 
 from .client import MusicAssistantClient
-from .exceptions import CannotConnect
+from .exceptions import CannotConnect, InvalidServerVersion
 
 if TYPE_CHECKING:
     from ssl import SSLContext
@@ -218,6 +222,161 @@ async def get_server_info(
             data = await response.json()
             return ServerInfoMessage.from_dict(data)
 
+    except aiohttp.ClientError as err:
+        raise CannotConnect(err) from err
+    finally:
+        if not session_provided:
+            await session.close()
+
+
+def generate_pkce_pair() -> tuple[str, str]:
+    """
+    Generate the PKCE pair (RFC 7636) of one sign-in at an identity provider.
+
+    Returns the code verifier, to keep secret until exchange_code, and its S256 code
+    challenge for get_authorization_url.
+    """
+    # 96 random bytes encode to 128 characters, the longest verifier RFC 7636 allows
+    code_verifier = secrets.token_urlsafe(96)
+    digest = hashlib.sha256(code_verifier.encode()).digest()
+    return code_verifier, base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+async def get_sign_in_methods(
+    server_url: str,
+    aiohttp_session: ClientSession | None = None,
+    ssl_context: SSLContext | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Get the ways to sign in to a Music Assistant server.
+
+    Each method has a provider_id, provider_type, requires_redirect and supports_remote_app.
+    A method of an identity provider also has the name and icon of its sign-in button. A method
+    that requires a redirect is started with get_authorization_url.
+
+    :param server_url: The base URL of the Music Assistant server.
+    :param aiohttp_session: Optional aiohttp session to use.
+    :param ssl_context: Optional SSL context for HTTPS connections.
+    :raises CannotConnect: If unable to connect to the server.
+    """
+    result: list[dict[str, Any]] = await _send_command(
+        server_url, "auth/providers", {}, aiohttp_session, ssl_context
+    )
+    return result
+
+
+async def get_authorization_url(
+    server_url: str,
+    provider_id: str,
+    return_url: str,
+    code_challenge: str,
+    aiohttp_session: ClientSession | None = None,
+    ssl_context: SSLContext | None = None,
+) -> dict[str, str | None]:
+    """
+    Start a sign-in at an identity provider and get the URL to open in the browser.
+
+    Requires a server with API schema 142 or later. The answer has the authorization_url, the
+    state of the sign-in (for exchange_code) and when it expires (expires_at, ISO 8601). If the
+    sign-in can not be started, authorization_url is None and error tells why.
+
+    :param server_url: The base URL of the Music Assistant server.
+    :param provider_id: The provider_id of the method, as returned by get_sign_in_methods.
+    :param return_url: The URL the browser returns to. Its query gets the state and either the
+        code for exchange_code, or the error (a translation key) and error_description.
+    :param code_challenge: The code challenge of generate_pkce_pair.
+    :param aiohttp_session: Optional aiohttp session to use.
+    :param ssl_context: Optional SSL context for HTTPS connections.
+    :raises InvalidServerVersion: If the server is too old to complete the sign-in with a code.
+    :raises RateLimited: If too many sign-ins are pending on the server.
+    :raises CannotConnect: If unable to connect to the server.
+    """
+    result: dict[str, str | None] = await _send_command(
+        server_url,
+        "auth/authorization_url",
+        {
+            "provider_id": provider_id,
+            "return_url": return_url,
+            "code_challenge": code_challenge,
+            "code_challenge_method": "S256",
+        },
+        aiohttp_session,
+        ssl_context,
+    )
+    # a server that does not know code_challenge ignores it and would put the access token
+    # itself in the return URL
+    if result.get("authorization_url") and not result.get("state"):
+        msg = "The Music Assistant Server is too old to complete a sign-in with a code."
+        raise InvalidServerVersion(msg)
+    return result
+
+
+async def exchange_code(
+    server_url: str,
+    state: str,
+    code: str,
+    code_verifier: str,
+    device_name: str | None = None,
+    aiohttp_session: ClientSession | None = None,
+    ssl_context: SSLContext | None = None,
+) -> dict[str, Any]:
+    """
+    Complete a sign-in at an identity provider, for an access token.
+
+    The answer has success True, the access_token and the user (user_id, username,
+    display_name, role and has_password), or success False with the error and, for a known
+    reason, its translation_key. A code works once: after a failure, start the sign-in again.
+
+    :param server_url: The base URL of the Music Assistant server.
+    :param state: The state of the sign-in, as returned by get_authorization_url.
+    :param code: The code the browser returned with.
+    :param code_verifier: The code verifier of generate_pkce_pair.
+    :param device_name: Optional name for the token (e.g. "iPhone 15").
+    :param aiohttp_session: Optional aiohttp session to use.
+    :param ssl_context: Optional SSL context for HTTPS connections.
+    :raises CannotConnect: If unable to connect to the server.
+    """
+    result: dict[str, Any] = await _send_command(
+        server_url,
+        "auth/exchange",
+        {
+            "state": state,
+            "code": code,
+            "code_verifier": code_verifier,
+            "device_name": device_name,
+        },
+        aiohttp_session,
+        ssl_context,
+    )
+    return result
+
+
+async def _send_command(
+    server_url: str,
+    command: str,
+    args: dict[str, Any],
+    aiohttp_session: ClientSession | None,
+    ssl_context: SSLContext | None,
+) -> Any:
+    """Send a command that needs no authentication over HTTP and return its result."""
+    session_provided = aiohttp_session is not None
+    if aiohttp_session:
+        session = aiohttp_session
+    else:
+        connector = aiohttp.TCPConnector(ssl=ssl_context) if ssl_context else None
+        session = aiohttp.ClientSession(connector=connector)
+
+    try:
+        async with session.post(
+            f"{server_url.rstrip('/')}/api",
+            json={"message_id": uuid.uuid4().hex, "command": command, "args": args},
+        ) as response:
+            result = await response.json()
+            if response.status == 200:
+                return result
+            # unknown codes (newer server) degrade to the generic error
+            exc = ERROR_MAP.get(result.get("error_code"), MusicAssistantError)
+            raise exc(result.get("details"))
     except aiohttp.ClientError as err:
         raise CannotConnect(err) from err
     finally:

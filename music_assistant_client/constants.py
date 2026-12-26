@@ -57,6 +57,12 @@ BROWSE_USER_SCHEMA_VERSION: Final[int] = 132
 # Minimum server schema for the DSP configs of all players at once.
 DSP_CONFIGS_SCHEMA_VERSION: Final[int] = 135
 
+# Minimum server schema for listing and unlinking the identities of a user.
+USER_IDENTITIES_SCHEMA_VERSION: Final[int] = 143
+
+# Minimum server schema for the email address of a user and for users without a password.
+USER_EMAIL_SCHEMA_VERSION: Final[int] = 144
+
 # Client contract checked against the server's min_supported_schema_version at connect time,
 # not a feature gate.
 API_SCHEMA_VERSION: Final[int] = 130

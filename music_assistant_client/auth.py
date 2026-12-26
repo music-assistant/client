@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from music_assistant_models.auth import AuthToken, Role, User, UserAuthProvider
+from music_assistant_models.auth import AuthToken, Role, User, UserAuthProvider, UserIdentity
+
+from .constants import USER_EMAIL_SCHEMA_VERSION, USER_IDENTITIES_SCHEMA_VERSION
 
 if TYPE_CHECKING:
     from music_assistant_models.auth import Scope
@@ -70,13 +72,28 @@ class Auth:
     async def create_user(
         self,
         username: str,
-        password: str,
+        password: str | None = None,
         role: str = "user",
         display_name: str | None = None,
         avatar_url: str | None = None,
         player_filter: list[str] | None = None,
+        email: str | None = None,
     ) -> User:
-        """Create a new user with built-in authentication (admin only)."""
+        """
+        Create a new user (admin only).
+
+        :param username: The username, not in use by another user.
+        :param password: The password (minimum 8 characters), None for a user who only signs in
+            at an identity provider. That needs an email address and a role other than admin,
+            guest or service.
+        :param role: The id of the builtin or custom role of the user.
+        :param display_name: The display name of the user.
+        :param avatar_url: The avatar URL of the user.
+        :param player_filter: The ids of the players the user has access to.
+        :param email: The email address of the user. An identity provider that verified this
+            address can sign the user in.
+        """
+        needs_email_schema = password is None or email is not None
         return User.from_dict(
             await self.client.send_command(
                 "auth/user/create",
@@ -86,6 +103,8 @@ class Auth:
                 display_name=display_name,
                 avatar_url=avatar_url,
                 player_filter=player_filter,
+                email=email,
+                require_schema=USER_EMAIL_SCHEMA_VERSION if needs_email_schema else None,
             )
         )
 
@@ -117,6 +136,40 @@ class Auth:
         )
         return result
 
+    async def get_identities(self, user_id: str | None = None) -> list[UserIdentity]:
+        """
+        Get the accounts at identity providers and Home Assistant that a user signs in with.
+
+        :param user_id: The user to get the identities of, defaults to the current user.
+            Another user requires the users.read scope.
+        """
+        return [
+            UserIdentity.from_dict(identity)
+            for identity in await self.client.send_command(
+                "auth/user/identities",
+                user_id=user_id,
+                require_schema=USER_IDENTITIES_SCHEMA_VERSION,
+            )
+        ]
+
+    async def unlink_identity(self, identity_id: str, user_id: str | None = None) -> None:
+        """
+        Unlink an identity from a user, so it no longer signs that user in.
+
+        Sessions that are signed in stay signed in. Users can not unlink their own last way to
+        sign in.
+
+        :param identity_id: The identity_id of the identity, as returned by get_identities.
+        :param user_id: The user the identity is linked to, defaults to the current user.
+            Another user requires the users.manage scope.
+        """
+        await self.client.send_command(
+            "auth/user/identity/unlink",
+            identity_id=identity_id,
+            user_id=user_id,
+            require_schema=USER_IDENTITIES_SCHEMA_VERSION,
+        )
+
     async def update_user(
         self,
         user_id: str | None = None,
@@ -127,6 +180,8 @@ class Auth:
         role: str | None = None,
         preferences: dict[str, Any] | None = None,
         player_filter: list[str] | None = None,
+        email: str | None = None,
+        current_password: str | None = None,
     ) -> User:
         """
         Update user profile information.
@@ -143,6 +198,9 @@ class Auth:
                 or the id of a custom role (optional, admin only)
             preferences: User preferences dict (completely replaces existing, optional)
             player_filter: List of player IDs the user has access to (admin only, optional)
+            email: New email address, an empty string clears it (admin only, optional)
+            current_password: The current password of the user, needed to change your own
+                password when you have one (optional)
 
         Returns:
             Updated user object
@@ -158,6 +216,9 @@ class Auth:
                 role=role,
                 preferences=preferences,
                 player_filter=player_filter,
+                email=email,
+                current_password=current_password,
+                require_schema=USER_EMAIL_SCHEMA_VERSION if email is not None else None,
             )
         )
 
