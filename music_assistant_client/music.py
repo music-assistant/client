@@ -130,7 +130,7 @@ class Music:
         offset: int | None = None,
         order_by: str | None = None,
         provider: str | list[str] | None = None,
-        user: str | None = None,
+        user: str | LinkedUser | None = None,
         *,
         sort_field: SortField | None = None,
         sort_direction: SortDirection | None = None,
@@ -151,14 +151,16 @@ class Music:
         :param sort_direction: Direction for the selected sort field.
         :param random_seed: Keep random ordering stable across pages.
         :param provider: Filter by provider instance ID or domain (single string or list).
-        :param user: Optionally execute the request on behalf of this user (user_id or
-            username). Requires the authenticated client to have sufficient permissions.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
         :param genre: Filter by genre id(s).
         :param played_only: Only include played tracks.
         :param explicit: Filter by explicit content.
         :param reachable_via: Only include tracks reachable through one of these provider
             instance ids.
         """
+        user = acting_user(self.client.server_info, user, since=44)
         return [
             Track.from_dict(obj)
             for obj in await self.client.send_command(
@@ -172,7 +174,6 @@ class Music:
                 sort_direction=sort_direction,
                 random_seed=random_seed,
                 provider=provider,
-                user=user,
                 genre=genre,
                 played_only=played_only,
                 explicit=explicit,
@@ -183,6 +184,7 @@ class Music:
                     (RANDOM_SEED_SCHEMA_VERSION, random_seed),
                     (101, genre, played_only, explicit, reachable_via),
                 ),
+                **impersonation_arg(self.client.server_info, user),
             )
         ]
 
@@ -323,7 +325,7 @@ class Music:
         order_by: str | None = None,
         album_types: list[AlbumType] | None = None,
         provider: str | list[str] | None = None,
-        user: str | None = None,
+        user: str | LinkedUser | None = None,
         *,
         sort_field: SortField | None = None,
         sort_direction: SortDirection | None = None,
@@ -341,13 +343,15 @@ class Music:
         :param order_by: Deprecated sort key; use sort_field and sort_direction instead.
         :param album_types: Filter by album types.
         :param provider: Filter by provider instance ID or domain (single string or list).
-        :param user: Optionally execute the request on behalf of this user (user_id or
-            username). Requires the authenticated client to have sufficient permissions.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
         :param genre: Filter by genre id(s).
         :param played_only: Only include played albums.
         :param reachable_via: Only include albums reachable through one of these provider
             instance ids.
         """
+        user = acting_user(self.client.server_info, user, since=44)
         return [
             Album.from_dict(obj)
             for obj in await self.client.send_command(
@@ -362,7 +366,6 @@ class Music:
                 random_seed=random_seed,
                 album_types=album_types,
                 provider=provider,
-                user=user,
                 genre=genre,
                 played_only=played_only,
                 reachable_via=reachable_via,
@@ -372,6 +375,7 @@ class Music:
                     (RANDOM_SEED_SCHEMA_VERSION, random_seed),
                     (101, genre, played_only, reachable_via),
                 ),
+                **impersonation_arg(self.client.server_info, user),
             )
         ]
 
@@ -513,7 +517,7 @@ class Music:
         order_by: str | None = None,
         album_artists_only: bool = False,
         provider: str | list[str] | None = None,
-        user: str | None = None,
+        user: str | LinkedUser | None = None,
         *,
         sort_field: SortField | None = None,
         sort_direction: SortDirection | None = None,
@@ -532,14 +536,16 @@ class Music:
         :param order_by: Deprecated sort key; use sort_field and sort_direction instead.
         :param album_artists_only: Only return artists that have albums.
         :param provider: Filter by provider instance ID or domain (single string or list).
-        :param user: Optionally execute the request on behalf of this user (user_id or
-            username). Requires the authenticated client to have sufficient permissions.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
         :param genre: Filter by genre id(s).
         :param played_only: Only include played artists.
         :param artist_type: Only include artists of this type.
         :param reachable_via: Only include artists reachable through one of these provider
             instance ids.
         """
+        user = acting_user(self.client.server_info, user, since=44)
         return [
             Artist.from_dict(obj)
             for obj in await self.client.send_command(
@@ -554,7 +560,6 @@ class Music:
                 random_seed=random_seed,
                 album_artists_only=album_artists_only,
                 provider=provider,
-                user=user,
                 genre=genre,
                 played_only=played_only,
                 artist_type=artist_type,
@@ -565,6 +570,7 @@ class Music:
                     (RANDOM_SEED_SCHEMA_VERSION, random_seed),
                     (101, genre, played_only, artist_type, reachable_via),
                 ),
+                **impersonation_arg(self.client.server_info, user),
             )
         ]
 
@@ -727,7 +733,7 @@ class Music:
         offset: int | None = None,
         order_by: str | None = None,
         provider: str | list[str] | None = None,
-        user: str | None = None,
+        user: str | LinkedUser | None = None,
         *,
         sort_field: SortField | None = None,
         sort_direction: SortDirection | None = None,
@@ -744,13 +750,15 @@ class Music:
         :param offset: Number of items to skip.
         :param order_by: Deprecated sort key; use sort_field and sort_direction instead.
         :param provider: Filter by provider instance ID or domain (single string or list).
-        :param user: Optionally execute the request on behalf of this user (user_id or
-            username). Requires the authenticated client to have sufficient permissions.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
         :param genre: Filter by genre id(s).
         :param played_only: Only include played playlists.
         :param reachable_via: Only include playlists reachable through one of these provider
             instance ids.
         """
+        user = acting_user(self.client.server_info, user, since=44)
         return [
             Playlist.from_dict(obj)
             for obj in await self.client.send_command(
@@ -764,7 +772,6 @@ class Music:
                 sort_direction=sort_direction,
                 random_seed=random_seed,
                 provider=provider,
-                user=user,
                 genre=genre,
                 played_only=played_only,
                 reachable_via=reachable_via,
@@ -774,6 +781,7 @@ class Music:
                     (RANDOM_SEED_SCHEMA_VERSION, random_seed),
                     (101, genre, played_only, reachable_via),
                 ),
+                **impersonation_arg(self.client.server_info, user),
             )
         ]
 
@@ -1116,7 +1124,7 @@ class Music:
         offset: int | None = None,
         order_by: str | None = None,
         provider: str | list[str] | None = None,
-        user: str | None = None,
+        user: str | LinkedUser | None = None,
         *,
         sort_field: SortField | None = None,
         sort_direction: SortDirection | None = None,
@@ -1133,13 +1141,15 @@ class Music:
         :param offset: Number of items to skip.
         :param order_by: Deprecated sort key; use sort_field and sort_direction instead.
         :param provider: Filter by provider instance ID or domain (single string or list).
-        :param user: Optionally execute the request on behalf of this user (user_id or
-            username). Requires the authenticated client to have sufficient permissions.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
         :param genre: Filter by genre id(s).
         :param played_only: Only include played audiobooks.
         :param reachable_via: Only include audiobooks reachable through one of these provider
             instance ids.
         """
+        user = acting_user(self.client.server_info, user, since=44)
         return [
             Audiobook.from_dict(obj)
             for obj in await self.client.send_command(
@@ -1153,7 +1163,6 @@ class Music:
                 sort_direction=sort_direction,
                 random_seed=random_seed,
                 provider=provider,
-                user=user,
                 genre=genre,
                 played_only=played_only,
                 reachable_via=reachable_via,
@@ -1163,6 +1172,7 @@ class Music:
                     (RANDOM_SEED_SCHEMA_VERSION, random_seed),
                     (101, genre, played_only, reachable_via),
                 ),
+                **impersonation_arg(self.client.server_info, user),
             )
         ]
 
@@ -1207,7 +1217,7 @@ class Music:
         offset: int | None = None,
         order_by: str | None = None,
         provider: str | list[str] | None = None,
-        user: str | None = None,
+        user: str | LinkedUser | None = None,
         *,
         sort_field: SortField | None = None,
         sort_direction: SortDirection | None = None,
@@ -1224,13 +1234,15 @@ class Music:
         :param offset: Number of items to skip.
         :param order_by: Deprecated sort key; use sort_field and sort_direction instead.
         :param provider: Filter by provider instance ID or domain (single string or list).
-        :param user: Optionally execute the request on behalf of this user (user_id or
-            username). Requires the authenticated client to have sufficient permissions.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
         :param genre: Filter by genre id(s).
         :param played_only: Only include played podcasts.
         :param reachable_via: Only include podcasts reachable through one of these provider
             instance ids.
         """
+        user = acting_user(self.client.server_info, user, since=44)
         return [
             Podcast.from_dict(obj)
             for obj in await self.client.send_command(
@@ -1244,7 +1256,6 @@ class Music:
                 sort_direction=sort_direction,
                 random_seed=random_seed,
                 provider=provider,
-                user=user,
                 genre=genre,
                 played_only=played_only,
                 reachable_via=reachable_via,
@@ -1254,6 +1265,7 @@ class Music:
                     (RANDOM_SEED_SCHEMA_VERSION, random_seed),
                     (101, genre, played_only, reachable_via),
                 ),
+                **impersonation_arg(self.client.server_info, user),
             )
         ]
 
@@ -1353,7 +1365,7 @@ class Music:
         offset: int | None = None,
         order_by: str | None = None,
         provider: str | list[str] | None = None,
-        user: str | None = None,
+        user: str | LinkedUser | None = None,
         *,
         sort_field: SortField | None = None,
         sort_direction: SortDirection | None = None,
@@ -1370,13 +1382,15 @@ class Music:
         :param offset: Number of items to skip.
         :param order_by: Deprecated sort key; use sort_field and sort_direction instead.
         :param provider: Filter by provider instance ID or domain (single string or list).
-        :param user: Optionally execute the request on behalf of this user (user_id or
-            username). Requires the authenticated client to have sufficient permissions.
+        :param user: Run the command on behalf of this user: a user_id or username, or a
+            LinkedUser reference by auth provider. Requires the users.impersonate scope when
+            it is another user.
         :param genre: Filter by genre id(s).
         :param played_only: Only include played radios.
         :param reachable_via: Only include radios reachable through one of these provider
             instance ids.
         """
+        user = acting_user(self.client.server_info, user, since=44)
         return [
             Radio.from_dict(obj)
             for obj in await self.client.send_command(
@@ -1390,7 +1404,6 @@ class Music:
                 sort_direction=sort_direction,
                 random_seed=random_seed,
                 provider=provider,
-                user=user,
                 genre=genre,
                 played_only=played_only,
                 reachable_via=reachable_via,
@@ -1400,6 +1413,7 @@ class Music:
                     (RANDOM_SEED_SCHEMA_VERSION, random_seed),
                     (101, genre, played_only, reachable_via),
                 ),
+                **impersonation_arg(self.client.server_info, user),
             )
         ]
 
