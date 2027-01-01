@@ -35,6 +35,8 @@ from music_assistant_client.helpers import LinkedUser, acting_user
 from music_assistant_client.music import Music, PodcastEpisodeTranscript, _listing_require_schema
 from music_assistant_client.player_queues import PlayerQueues
 
+SOFT_USER = LinkedUser(provider="homeassistant", user_id="ha_user_1", required=False)
+
 
 @pytest.fixture
 def send_command() -> AsyncMock:
@@ -252,6 +254,36 @@ async def test_library_sorting_preserves_legacy_schema_requirements(
         assert send_command.await_args.kwargs["require_schema"] == 86
         await get_listing(sort_field=SortField.RANDOM, random_seed=0)
         assert send_command.await_args.kwargs["require_schema"] == 98
+
+
+@pytest.mark.parametrize(
+    ("schema_version", "expected"),
+    [
+        pytest.param(43, {"require_schema": None}, id="dropped_on_older_server"),
+        pytest.param(44, {"require_schema": 35, "user": SOFT_USER}, id="sent"),
+    ],
+)
+async def test_library_listings_run_as_a_soft_user(
+    send_command: AsyncMock, schema_version: int, expected: dict[str, Any]
+) -> None:
+    """Library listings run as the linked user, or as the account on an older server."""
+    music = Music(
+        SimpleNamespace(  # type: ignore[arg-type]
+            send_command=send_command, server_info=SimpleNamespace(schema_version=schema_version)
+        )
+    )
+    for get_listing in (
+        music.get_library_tracks,
+        music.get_library_albums,
+        music.get_library_artists,
+        music.get_library_playlists,
+        music.get_library_audiobooks,
+        music.get_library_podcasts,
+        music.get_library_radios,
+    ):
+        await get_listing(user=SOFT_USER)
+        sent = send_command.await_args.kwargs
+        assert {key: sent[key] for key in ("require_schema", "user") if key in sent} == expected
 
 
 async def test_container_listings_require_their_introduction_schema(
